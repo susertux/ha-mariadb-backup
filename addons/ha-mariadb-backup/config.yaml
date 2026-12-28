@@ -1,0 +1,59 @@
+name: "MariaDB Backup"
+description: "Sichert Tabellen, Views und HA-Historiendaten; ausgeschlossen sind nur SQL-Trigger, -Routinen und -Event-Scheduler-Objekte, nicht die HA-Tabellen states/events."
+version: "0.1.0"
+slug: "ha-mariadb-backup"
+stage: "experimental"
+# Das HA-Base-Image bringt seine eigene Init-/S6-Umgebung mit.
+init: false
+timeout: 300
+startup: services
+# Bis zum bestandenen Restore-Test nicht automatisch beim Boot starten.
+boot: manual
+arch:
+  - amd64
+map:
+  - type: share
+    read_only: false
+  - type: media
+    read_only: false
+# options.json enthält keine DB-Passwörter mehr. Die Supervisor-Metadaten
+# (addon.json) können dennoch sensitive Felder enthalten; backup_exclude ist
+# deshalb kein alleiniger Secret-Schutz. Laufzeitdateien bleiben ausgeschlossen.
+backup_exclude:
+  - "options.json"
+  - ".backup.lock"
+  - ".dump-*"
+  - ".recovery-*"
+  - ".status-*"
+  - "status.json"
+  - "status.corrupt-*"
+options:
+  db_host: "core-mariadb"
+  db_port: 3306
+  db_name: "homeassistant"
+  db_user: "ha_backup"
+  db_password_file: "/share/ha-mariadb-backup/secrets/data.password"
+  schedule: "04:00"
+  timezone: "Europe/Berlin"
+  target_dir: "/share/mariadb-backup"
+  retention_days: 14
+  gzip_level: 6
+  dump_timeout_seconds: 3600
+  retry_attempts: 3
+  retry_backoff_seconds: 300
+  run_on_start: false
+schema:
+  db_host: str
+  db_port: port
+  db_name: "match(^[A-Za-z0-9_-]{1,64}$)"
+  db_user: str
+  db_password_file: str
+  schedule: "match(^([01][0-9]|2[0-3]):[0-5][0-9]$)"
+  timezone: str
+  target_dir: str
+  retention_days: "int(0,3650)"
+  gzip_level: "int(1,9)"
+  dump_timeout_seconds: "int(1,86400)"
+  retry_attempts: "int(1,5)"
+  retry_backoff_seconds: "int(0,3600)"
+  run_on_start: bool

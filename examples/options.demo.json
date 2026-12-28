@@ -1,0 +1,16 @@
+{
+  "db_host": "127.0.0.1",
+  "db_port": 3306,
+  "db_name": "homeassistant",
+  "db_user": "ha_backup",
+  "db_password_file": "/tmp/ha-mariadb-backup-demo-secrets/data.password",
+  "schedule": "04:00",
+  "timezone": "Europe/Berlin",
+  "target_dir": "/tmp/ha-mariadb-backup-demo",
+  "retention_days": 14,
+  "gzip_level": 6,
+  "dump_timeout_seconds": 30,
+  "retry_attempts": 1,
+  "retry_backoff_seconds": 0,
+  "run_on_start": false
+}

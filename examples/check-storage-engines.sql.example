@@ -1,0 +1,18 @@
+-- Vor dem ersten echten Dump als administrierender Benutzer ausführen.
+-- Datenbanknamen gegebenfalls anpassen. Das Ergebnis muss vor der Freigabe
+-- fachlich geprüft werden; diese Abfrage verändert keine Daten.
+
+SELECT TABLE_NAME, ENGINE, TABLE_ROWS
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = 'homeassistant'
+  AND TABLE_TYPE = 'BASE TABLE'
+ORDER BY TABLE_NAME;
+
+-- Jede für den Recorder relevante Tabelle muss für den geplanten
+-- --single-transaction-Pfad InnoDB verwenden. Bei anderen Engines nicht
+-- einfach denselben Dump als konsistent behandeln.
+SELECT TABLE_NAME, ENGINE
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = 'homeassistant'
+  AND TABLE_TYPE = 'BASE TABLE'
+  AND UPPER(ENGINE) <> 'INNODB';

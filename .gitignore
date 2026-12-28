@@ -1,0 +1,33 @@
+# Lokale Konfiguration und Secrets
+.env
+*.local.json
+options.local.json
+*.password
+secrets.yaml
+
+# Backups und Laufzeitdateien
+*.sql
+*.cnf
+*.sql.gz
+*.sql.gz.tmp
+.status-*.tmp
+.dump-*
+.recovery-*
+.backup.lock
+status.json
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# lokale Build-/Editor-Dateien
+*.pyc
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/tasks.json

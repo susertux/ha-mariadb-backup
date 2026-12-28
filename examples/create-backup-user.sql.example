@@ -1,0 +1,26 @@
+-- Vorlage, nicht unverändert produktiv ausführen.
+-- ADDON_HOST_PLACEHOLDER durch die tatsächliche Add-on-/Docker-Quelladresse
+-- ersetzen und CHANGE_ME_DATA durch ein langes, einzigartiges Passwort.
+-- Kein '%'-Host verwenden, wenn die Installation eine engere Freigabe erlaubt.
+
+-- Einziger Anwendungszugang: ausschließlich Lesen von Tabellen und Views.
+CREATE USER 'ha_backup'@'ADDON_HOST_PLACEHOLDER' IDENTIFIED BY 'CHANGE_ME_DATA';
+GRANT SELECT, SHOW VIEW ON `homeassistant`.*
+  TO 'ha_backup'@'ADDON_HOST_PLACEHOLDER';
+
+-- Die Einzelkonto-App sichert Tabellen, Views und deren Daten einschließlich
+-- der HA-Historientabellen states/events/event_types/event_data. Ausgeschlossen
+-- sind nur SQL-Trigger, SQL-Routinen und SQL-Event-Scheduler-Objekte. Dafür
+-- sind keine zusätzlichen Objektrechte und kein zweites DB-Konto erforderlich.
+
+-- Die Anwendung prüft SHOW GRANTS vor jedem Lauf und bricht bei fehlenden
+-- oder zu breiten Rechten ab. Die tatsächlichen Grants und der Host müssen
+-- nach der Anlage mit einem administrierenden Zugang read-only kontrolliert
+-- werden. Ausgaben auf Authentication-Hashes und Secrets prüfen/redigieren.
+
+-- Dump: --single-transaction --quick --skip-lock-tables
+--       --skip-triggers --skip-routines --skip-events
+-- Das setzt geeignete transaktionale Tabellen (insbesondere InnoDB) und
+-- pausierte DDL voraus. Andere Engines oder laufendes DDL benötigen eine
+-- gesonderte Sperr-/Wartungsstrategie. Restore nur in eine frische,
+-- isolierte Zielinstanz.
