@@ -5,7 +5,7 @@ import threading
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "addons" / "ha-mariadb-backup"))
@@ -86,6 +86,53 @@ class SchedulerTests(unittest.TestCase):
         self.assertIsNone(scheduler._run_backup())
         self.assertEqual(runner.run.call_count, 1)
 
+    def test_run_forever_records_actual_schedule_and_result(self) -> None:
+        now = datetime(2026, 1, 1, 3, 0, tzinfo=timezone.utc)
+        scheduled = datetime(2026, 1, 1, 4, 0, tzinfo=timezone.utc)
+        due = datetime(2026, 1, 1, 3, 30, tzinfo=timezone.utc)
+        result = BackupResult(
+            path=Path("backup.sql.gz"),
+            size_bytes=1,
+            sha256="abc",
+            started_at=due,
+            finished_at=due,
+        )
+        stop_event = threading.Event()
+        runner = Mock()
+        runner.run.return_value = result
+        runner.record_scheduled_result.side_effect = lambda *_: stop_event.set()
+        scheduler = Scheduler(
+            AppConfig(schedule="04:00", timezone="UTC", run_on_start=False),
+            runner,
+            stop_event=stop_event,
+            clock=lambda: now,
+        )
+        with patch.object(scheduler, "_wait_until", return_value=due) as wait:
+            scheduler.run_forever()
+        runner.evaluate_missed_run.assert_called_once_with(now)
+        self.assertEqual(
+            runner.record_schedule.call_args_list,
+            [call(scheduled), call(due)],
+        )
+        wait.assert_called_once_with(scheduled)
+        runner.run.assert_called_once_with()
+        runner.record_scheduled_result.assert_called_once_with(due, result)
+
+    def test_startup_missed_check_does_not_trigger_catch_up(self) -> None:
+        now = datetime(2026, 1, 1, 3, 0, tzinfo=timezone.utc)
+        runner = Mock()
+        scheduler = Scheduler(
+            AppConfig(schedule="04:00", timezone="UTC", run_on_start=False),
+            runner,
+            stop_event=threading.Event(),
+            clock=lambda: now,
+        )
+        with patch.object(scheduler, "_wait_until", return_value=None):
+            scheduler.run_forever()
+        runner.evaluate_missed_run.assert_called_once_with(now)
+        runner.run.assert_not_called()
+        runner.record_scheduled_result.assert_not_called()
+
     def test_wait_rechecks_after_clock_change(self) -> None:
         next_run = datetime(2026, 1, 1, 4, 0, tzinfo=timezone.utc)
         clock = Mock(
@@ -98,7 +145,7 @@ class SchedulerTests(unittest.TestCase):
             AppConfig(), Mock(), stop_event=threading.Event(), clock=clock
         )
         with patch("app.scheduler.WAIT_RECHECK_SECONDS", 0.01):
-            self.assertTrue(scheduler._wait_until(next_run))
+            self.assertEqual(scheduler._wait_until(next_run), next_run)
         self.assertEqual(clock.call_count, 2)
 
     def test_wait_recalculates_earlier_run_after_clock_moves_backward(self) -> None:
@@ -117,7 +164,10 @@ class SchedulerTests(unittest.TestCase):
             clock=clock,
         )
         with patch("app.scheduler.WAIT_RECHECK_SECONDS", 0.01):
-            self.assertTrue(scheduler._wait_until(original_target))
+            self.assertEqual(
+                scheduler._wait_until(original_target),
+                datetime(2026, 1, 1, 4, 0, tzinfo=timezone.utc),
+            )
         self.assertEqual(clock.call_count, 3)
 
 

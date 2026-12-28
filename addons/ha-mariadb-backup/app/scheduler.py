@@ -127,8 +127,8 @@ class Scheduler:
                     return None
         return None
 
-    def _wait_until(self, next_run: datetime) -> bool:
-        """Wartet in endlichen Schritten und berücksichtigt Uhrkorrekturen."""
+    def _wait_until(self, next_run: datetime) -> datetime | None:
+        """Wartet in endlichen Schritten und liefert den tatsächlich fälligen Termin."""
         while not self.stop_event.is_set():
             now = self.clock()
             if now.tzinfo is None:
@@ -142,18 +142,25 @@ class Scheduler:
                 LOG.info("Nächstes Backup nach Uhrkorrektur: %s", next_run.isoformat())
             remaining = (next_run - now).total_seconds()
             if remaining <= 0:
-                return True
+                return next_run
             if self.stop_event.wait(min(remaining, WAIT_RECHECK_SECONDS)):
-                return False
-        return False
+                return None
+        return None
 
     def run_forever(self) -> None:
+        self.runner.evaluate_missed_run(self.clock())
         if self.config.run_on_start:
             self._run_backup()
         while not self.stop_event.is_set():
             next_run = self.schedule.next_run(self.clock())
+            self.runner.record_schedule(next_run)
             LOG.info("Nächstes Backup: %s", next_run.isoformat())
-            if not self._wait_until(next_run):
+            due_run = self._wait_until(next_run)
+            if due_run is None:
                 break
             if not self.stop_event.is_set():
-                self._run_backup()
+                if due_run != next_run:
+                    self.runner.record_schedule(due_run)
+                result = self._run_backup()
+                if not self.stop_event.is_set():
+                    self.runner.record_scheduled_result(due_run, result)

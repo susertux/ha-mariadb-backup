@@ -93,6 +93,10 @@ class MainTests(unittest.TestCase):
                     self.assertEqual(main([]), 1)
             status = json.loads((target / "status.json").read_text(encoding="utf-8"))
             self.assertEqual(status["state"], "error")
+            self.assertEqual(status["alert_event_id"], 1)
+            self.assertEqual(
+                status["alerts"]["backup_failure"]["detail"], "scheduler_error"
+            )
             self.assertIn("Scheduler", status["error"])
             self.assertNotIn("test-secret", status["error"])
             self.assertNotIn("test-secret", "\n".join(logs.output))

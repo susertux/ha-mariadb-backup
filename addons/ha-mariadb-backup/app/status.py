@@ -101,6 +101,93 @@ def valid_backup_digest(value: Any) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
+_ALERT_KINDS = {"backup_failure", "missed_run", "post_publish"}
+_ALERT_DETAILS = {
+    "backup_error",
+    "backup_warning",
+    "status_warning",
+    "scheduler_error",
+    "manual_review_required",
+    "missed_run",
+    "backup_recovered",
+    "schedule_recovered",
+}
+
+
+def _iso_timestamp(value: Any, *, allow_empty: bool = False) -> bool:
+    if not isinstance(value, str):
+        return False
+    if not value:
+        return allow_empty
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None
+
+
+def _alert_detail(value: Any) -> bool:
+    return isinstance(value, str) and value in _ALERT_DETAILS
+
+
+def _alert_incident(value: Any, *, resolution: bool) -> bool:
+    if not isinstance(value, dict):
+        return False
+    expected = {"since", "resolved_at", "detail"} if resolution else {"since", "detail"}
+    if set(value) != expected or not _iso_timestamp(value["since"]):
+        return False
+    if resolution and not _iso_timestamp(value["resolved_at"]):
+        return False
+    return _alert_detail(value["detail"])
+
+
+def _alert_event(value: Any) -> bool:
+    if not isinstance(value, dict) or set(value) != {
+        "id",
+        "type",
+        "kind",
+        "since",
+        "timestamp",
+        "detail",
+    }:
+        return False
+    return (
+        type(value["id"]) is int
+        and value["id"] > 0
+        and value["type"] in {"activated", "resolved"}
+        and value["kind"] in _ALERT_KINDS
+        and _iso_timestamp(value["since"])
+        and _iso_timestamp(value["timestamp"])
+        and _alert_detail(value["detail"])
+    )
+
+
+def _alert_schema_error(value: dict[str, Any]) -> str | None:
+    alerts = value.get("alerts", {})
+    resolutions = value.get("resolutions", {})
+    if not isinstance(alerts, dict) or not isinstance(resolutions, dict):
+        return "Alertfelder sind keine JSON-Objekte"
+    for kind, incident in alerts.items():
+        if kind not in _ALERT_KINDS or not _alert_incident(incident, resolution=False):
+            return f"Ungültiger aktiver Alert: {kind}"
+    for kind, incident in resolutions.items():
+        if kind not in _ALERT_KINDS or not _alert_incident(incident, resolution=True):
+            return f"Ungültige Alert-Recovery: {kind}"
+    for field in ("next_scheduled_for", "last_scheduled_completion"):
+        if field in value and not _iso_timestamp(value[field], allow_empty=True):
+            return f"Statusfeld {field} hat keinen gültigen Zeitstempel"
+    event_id = value.get("alert_event_id", 0)
+    if type(event_id) is not int or event_id < 0:
+        return "alert_event_id ist keine nichtnegative Ganzzahl"
+    event = value.get("alert_event", {})
+    if event_id == 0:
+        if event is not None and event != {}:
+            return "Alert-Ereignis ohne gültige Ereignis-ID"
+    elif not _alert_event(event) or event["id"] != event_id:
+        return "Alert-Ereignis und Ereignis-ID passen nicht zusammen"
+    return None
+
+
 def _reject_json_constant(value: str) -> None:
     raise ValueError(f"Nicht endliche JSON-Zahl ist nicht erlaubt: {value}")
 
@@ -131,13 +218,13 @@ def _schema_error(value: Any) -> str | None:
             or any(not isinstance(item, str) for item in value[field])
         ):
             return f"Statusfeld {field} ist keine Liste von Zeichenketten"
-    if value["state"] not in {"running", "success", "error", "cancelled"}:
+    if value["state"] not in {"idle", "running", "success", "error", "cancelled"}:
         return "Statusfeld state hat einen unbekannten Wert"
     if value["state"] == "success" and backup_identity(value) is None:
         return "Erfolgsstatus ohne gültige Backup-Identität"
     if "durability" in value and value["durability"] not in {"fsynced", "unknown"}:
         return "Statusfeld durability hat einen unbekannten Wert"
-    return None
+    return _alert_schema_error(value)
 
 
 class StatusStore:

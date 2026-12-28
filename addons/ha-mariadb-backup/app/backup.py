@@ -19,6 +19,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from .alerting import (
+    BACKUP_FAILURE,
+    POST_PUBLISH,
+    capture_alert_state,
+    evaluate_missed_run as evaluate_missed,
+    record_backup_outcome,
+    record_schedule as write_schedule,
+    record_scheduled_result as write_scheduled_result,
+)
 from .config import AppConfig
 from .redaction import redact_text, redact_value
 from .metadata import (
@@ -199,11 +208,81 @@ class BackupRunner:
     def run(self) -> BackupResult:
         try:
             with self._locked() as directory:
-                return self._run_locked(directory)
+                alert_state: dict[str, Any] = {}
+                try:
+                    result = self._run_locked(directory, alert_state=alert_state)
+                except (BackupAlreadyRunning, BackupCancelled):
+                    raise
+                except Exception as error:
+                    self._record_alert_safely(directory, alert_state, error=error)
+                    raise
+                self._record_alert_safely(directory, alert_state, result=result)
+                return result
         except (BackupAlreadyRunning, BackupCancelled, BackupError):
             raise
         except Exception as error:
             raise BackupError(self._safe_error(error)) from error
+
+    def _record_alert_safely(
+        self,
+        directory: SafeDirectory,
+        alert_state: dict[str, Any],
+        *,
+        result: BackupResult | None = None,
+        error: BaseException | None = None,
+    ) -> None:
+        try:
+            record_backup_outcome(
+                directory,
+                alert_state,
+                self._secret_values(),
+                result=result,
+                error=error,
+                now=self._now() if error is not None else None,
+                kind=(
+                    POST_PUBLISH
+                    if error is not None
+                    and (
+                        alert_state.get("post_publish")
+                        or isinstance(error, BackupPostPublishError)
+                    )
+                    else BACKUP_FAILURE
+                ),
+            )
+        except Exception as alert_error:
+            LOG.warning(
+                "Alert-Statusaktualisierung fehlgeschlagen: %s",
+                self._safe_error(alert_error),
+            )
+
+    def evaluate_missed_run(self, now: datetime) -> None:
+        self._update_schedule_alert(evaluate_missed, now=now)
+
+    def record_schedule(self, next_run: datetime) -> None:
+        self._update_schedule_alert(write_schedule, next_run=next_run)
+
+    def record_scheduled_result(
+        self, scheduled_for: datetime, result: BackupResult | None
+    ) -> None:
+        self._update_schedule_alert(
+            write_scheduled_result,
+            scheduled_for=scheduled_for,
+            result=result,
+        )
+
+    def _update_schedule_alert(
+        self, function: Callable[..., bool], **kwargs: Any
+    ) -> None:
+        try:
+            with self._locked() as directory:
+                function(directory, self._secret_values(), **kwargs)
+        except BackupAlreadyRunning:
+            LOG.info("Alert-Statusupdate übersprungen: Ein Backup läuft bereits")
+        except Exception as error:
+            LOG.warning(
+                "Alert-Statusupdate fehlgeschlagen: %s",
+                self._safe_error(error),
+            )
 
     def _previous_success_identity(
         self, previous: dict[str, Any], directory: SafeDirectory
@@ -228,12 +307,19 @@ class BackupRunner:
             return None
         return identity
 
-    def _run_locked(self, directory: SafeDirectory) -> BackupResult:
+    def _run_locked(
+        self,
+        directory: SafeDirectory,
+        *,
+        alert_state: dict[str, Any] | None = None,
+    ) -> BackupResult:
         if self.cancel_event is not None and self.cancel_event.is_set():
             raise BackupCancelled("Backup vor dem Start abgebrochen")
         status = StatusStore(directory)
         status_read = status.read_with_state()
         previous = status_read.value
+        if alert_state is not None:
+            alert_state.update(capture_alert_state(previous))
         previous_identity = self._previous_success_identity(previous, directory)
         previous_status_unusable = status_read.present and previous_identity is None
         started = self._now()
@@ -266,6 +352,8 @@ class BackupRunner:
                 directory, temporary_name, temporary_descriptor, final_name
             )
             published = True
+            if alert_state is not None:
+                alert_state["post_publish"] = True
             finished = self._now()
             status_warnings = (
                 (
@@ -299,7 +387,7 @@ class BackupRunner:
             # Erst nach Veröffentlichung und erfolgreichem Status-Commit darf
             # Retention ältere Dateien löschen.
             try:
-                status.write(self._safe_payload(self._success_status(result)))
+                status.write(self._safe_payload(self._success_status(result, previous)))
             except Exception as error:
                 LOG.error(
                     "Backup veröffentlicht, aber Status nicht schreibbar: %s",
@@ -352,7 +440,7 @@ class BackupRunner:
             # Die Aktualisierung der Retention-Informationen ist best-effort.
             # Ein Fehler macht den bereits veröffentlichten Dump nicht rückgängig.
             try:
-                status.write(self._safe_payload(self._success_status(result)))
+                status.write(self._safe_payload(self._success_status(result, previous)))
             except Exception as error:
                 LOG.error("Statusaktualisierung nach Retention fehlgeschlagen: %s", self._safe_error(error))
                 result = replace(
@@ -393,10 +481,12 @@ class BackupRunner:
                     self._safe_error(error),
                     details={"post_publish_path": str(final_path)},
                 )
-                raise BackupError(
+                raise BackupPostPublishError(
                     f"Backup {final_path} wurde veröffentlicht, aber die "
                     "Nachverarbeitung fehlgeschlagen; Dateibestand und Status "
-                    f"müssen geprüft werden: {self._safe_error(error)}"
+                    f"müssen geprüft werden: {self._safe_error(error)}",
+                    final_path=final_path,
+                    recovery_path=None,
                 ) from error
             self._write_error_status(
                 status, previous, "error", self._safe_error(error)
@@ -457,6 +547,12 @@ class BackupRunner:
                 "retention_deleted",
                 "post_publish_path",
                 "recovery_file",
+                "alerts",
+                "resolutions",
+                "next_scheduled_for",
+                "last_scheduled_completion",
+                "alert_event_id",
+                "alert_event",
             )
             if key in previous
         }
@@ -490,8 +586,10 @@ class BackupRunner:
             )
 
     @staticmethod
-    def _success_status(result: BackupResult) -> dict[str, Any]:
-        return {
+    def _success_status(
+        result: BackupResult, previous: dict[str, Any]
+    ) -> dict[str, Any]:
+        status = {
             "state": "success",
             "last_file": result.path.name,
             "last_path": str(result.path),
@@ -516,6 +614,21 @@ class BackupRunner:
             "warnings": list(result.warnings),
             "durability": result.durability,
         }
+        for key in (
+            "alerts",
+            "resolutions",
+            "next_scheduled_for",
+            "last_scheduled_completion",
+            "alert_event_id",
+            "alert_event",
+        ):
+            if key in previous:
+                status[key] = previous[key]
+        if previous.get("alerts", {}).get("post_publish"):
+            for key in ("post_publish_path", "recovery_file"):
+                if key in previous:
+                    status[key] = previous[key]
+        return status
 
     def _final_name(self, started: datetime) -> str:
         stamp = started.astimezone(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")

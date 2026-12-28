@@ -184,7 +184,7 @@ class BackupTests(unittest.TestCase):
         while time.monotonic() < deadline:
             try:
                 state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
                 state = "missing"
             if state in {"missing", "Z", "X"}:
                 break
@@ -354,6 +354,34 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(result.deleted_files, ())
         self.assertFalse(result.status_written)
         self.assertTrue(any("Status" in warning for warning in result.warnings))
+
+    def test_alert_sink_failure_does_not_change_backup_outcome(self) -> None:
+        with (
+            patch(
+                "app.backup.record_backup_outcome",
+                side_effect=OSError("Alert test-secret"),
+            ),
+            self.assertLogs("app.backup", level="WARNING") as logs,
+        ):
+            result = self.runner().run()
+        self.assertTrue(result.status_written)
+        self.assertEqual(result.warnings, ())
+        self.assertTrue(result.path.is_file())
+
+        with (
+            patch.dict(os.environ, {"FAKE_DUMP_FAIL": "1"}),
+            patch(
+                "app.backup.record_backup_outcome",
+                side_effect=OSError("Alert test-secret"),
+            ),
+            self.assertLogs("app.backup", level="WARNING") as failure_logs,
+        ):
+            with self.assertRaises(BackupError):
+                self.runner(clock=lambda: self.now + timedelta(minutes=5)).run()
+        status = json.loads((self.target / "status.json").read_text(encoding="utf-8"))
+        self.assertEqual(status["state"], "error")
+        exposed = "\n".join(logs.output + failure_logs.output)
+        self.assertNotIn("test-secret", exposed)
 
     def test_fsync_failure_after_publish_is_warning_and_skips_retention(self) -> None:
         self.target.mkdir(parents=True)
@@ -543,6 +571,9 @@ class BackupTests(unittest.TestCase):
         status = json.loads((self.target / "status.json").read_text(encoding="utf-8"))
         self.assertEqual(status["state"], "error")
         self.assertEqual(status["recovery_file"], str(recovery))
+        self.assertEqual(
+            status["alerts"]["post_publish"]["detail"], "manual_review_required"
+        )
         self.assertNotEqual(status.get("last_file"), caught.exception.final_path.name)
 
         with patch.dict(os.environ, {"FAKE_DUMP_FAIL": "1"}):
@@ -554,6 +585,18 @@ class BackupTests(unittest.TestCase):
             (self.target / "status.json").read_text(encoding="utf-8")
         )
         self.assertEqual(followup_status["recovery_file"], str(recovery))
+        self.assertIn("post_publish", followup_status["alerts"])
+
+        self.runner(clock=lambda: self.now + timedelta(minutes=10)).run()
+        clean_status = json.loads(
+            (self.target / "status.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(clean_status["state"], "success")
+        self.assertIn("post_publish", clean_status["alerts"])
+        self.assertEqual(
+            clean_status["post_publish_path"], str(caught.exception.final_path)
+        )
+        self.assertEqual(clean_status["recovery_file"], str(recovery))
 
     def test_unusable_previous_status_skips_retention(self) -> None:
         self.target.mkdir(parents=True)

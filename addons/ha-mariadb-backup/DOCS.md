@@ -50,6 +50,102 @@ Ein Supervisor-Start verwendet immer den Scheduler. `run_on_start: false` verhin
 
 Die App protokolliert Status und Fehler in `status.json`. gzip, SHA-256, atomare Hard-Link-Veröffentlichung und Endprüfung müssen erfolgreich sein, bevor ein Lauf als Erfolg gilt. Retention läuft nur unter den dokumentierten Status- und Schutzbedingungen.
 
+## Lokale Alarmzustände
+
+Die App schreibt Alarmübergänge in die vorhandene `status.json`; es gibt keine zusätzliche Option oder Sidecar-Datei. Die Datei ist durch `backup_exclude` vom App-Datenarchiv ausgenommen und wird mit demselben Lock wie ein Backup aktualisiert.
+
+| Feld | Bedeutung |
+|---|---|
+| `alerts` | Aktive Vorfälle je Art mit `since` und festem `detail`-Code |
+| `resolutions` | Letzte Recovery je Art mit `since`, `resolved_at` und `detail` |
+| `next_scheduled_for` | Zuletzt vorgemerkter geplanter Termin |
+| `last_scheduled_completion` | Zuletzt quittierter tatsächlich ausgeführter Termin |
+| `alert_event_id` | Monotoner Zähler nur für Aktivierung und Recovery |
+| `alert_event` | Letzte Transition mit `id`, `type`, `kind`, `since`, `timestamp` und `detail` |
+
+Die Arten und ihre Behandlung sind:
+
+| Art | Aktivierung | Recovery |
+|---|---|---|
+| `backup_failure` | `backup_error`, `backup_warning`, `scheduler_error` oder `status_warning` | Nur ein warnfreier Lauf mit geschriebenem Status und `durability: fsynced`; Detail `backup_recovered` |
+| `missed_run` | Beim Start ist ein vorgemerkter Termin älter als 900 Sekunden und nicht quittiert; Detail `missed_run` | Ein späterer warnfreier geplanter Lauf mit geschriebenem Status und `durability: fsynced`; Detail `schedule_recovered` |
+| `post_publish` | Veröffentlichter Dump mit Endprüfungsfehler, nicht geschriebenem Status oder unbekannter Durability; Detail `manual_review_required` oder `status_warning` | **Nicht automatisch.** Manuelle Prüfung und unten beschriebenes Abschließen erforderlich |
+
+Wiederholte Fehler desselben aktiven Vorfalls erzeugen keine weitere Transition. Kontrollierte Abbrüche und Lock-Konkurrenz lösen keinen Fehleralarm aus. Ein beim Start erkannter verpasster Termin wird nicht durch einen zusätzlichen Dump nachgeholt; das bestehende Verhalten bei Uhrkorrekturen während des Wartens bleibt unverändert.
+
+**Beispiel für einen Retry:** Der erste Versuch aktiviert `backup_failure`. Veröffentlicht ein späterer Versuch den Dump, wird die Retention wegen des vorherigen Fehlerstatus mit einer Warnung übersprungen. Der Vorfall bleibt deshalb aktiv; erst ein späterer warnfreier Lauf mit geschriebenem Status und `durability: fsynced` löst ihn auf. Das ist beabsichtigt, weil die übersprungene Retention ein realer offener Punkt ist.
+
+Alert-Updates sind best-effort. Ein Fehler der Alert-Senke verändert Backup-Ergebnis, Exit-Code und Retention nicht; die übrigen Backup-Statusfelder bleiben von der Alert-Aktualisierung unberührt. Rohe Exception- und Warnungstexte gehören nicht in die Alert-Felder. Beim Lesen werden Art und Detail gegen Allowlists geprüft; ungültige Alert-Daten werden wie andere Statusfehler quarantänisiert.
+
+### Rollback auf einen Stand ohne Alerting
+
+Ein Stand ohne Alerting akzeptiert den neuen Baseline-Zustand `idle` nicht und quarantänisiert eine entsprechende `status.json`. Die Alert-Felder werden beim Rollback nicht migriert. Vor dem Start einer älteren Version daher:
+
+1. App stoppen.
+2. `status.json` nicht löschen, sondern im selben privaten Zielverzeichnis beispielsweise in `.status-pre-rollback-20260128T040000Z.json` umbenennen. Das vorhandene `backup_exclude`-Muster `.status-*` erfasst auch diese Datei.
+3. Erst danach die ältere Version starten. Dump- und Recovery-Dateien bleiben unverändert; Retention bleibt bis zu einem neuen konsistenten Erfolgsstatus gesperrt.
+
+### Post-Publish manuell abschließen
+
+1. App stoppen und die externe Automation für das Wartungsfenster deaktivieren.
+2. `post_publish_path`, gegebenenfalls `recovery_file`, gzip-Integrität und Dateibestand manuell prüfen. Nichts löschen und keine Retention ausführen. Bei offenem Vorfall bleiben diese beiden Pfadfelder auch in einem späteren Erfolgsstatus erhalten.
+3. Nach der Prüfung `status.json` im selben privaten Zielverzeichnis beispielsweise in `.status-reviewed-20260128T040000Z.json` umbenennen, nicht löschen. Das vorhandene `backup_exclude`-Muster `.status-*` erfasst auch diese Datei.
+4. App neu starten und die externe Automation erst wieder aktivieren, wenn der neue Status stabil gelesen werden kann. Dump- und Recovery-Dateien bleiben unverändert; ohne vorherigen Erfolgsstatus bleibt Retention gesperrt. Der manuell zurückgesetzte `alert_event_id` ist keine automatische Recovery-Meldung.
+
+### Externe Home-Assistant-Anbindung
+
+Die App selbst versendet keine Benachrichtigungen und bietet derzeit keine HTTP-/Ingress-Status-API. Ein gestoppter Prozess kann seinen eigenen Ausfall nicht melden. Deshalb sind zusätzlich eine externe Überwachung auf `unavailable` beziehungsweise einen zu alten `updated_at` und ein betrieblicher Verantwortlicher erforderlich.
+
+Die folgende **auf HAOS noch nicht getestete Vorlage** liest nur die genannten JSON-Felder. Die Automation triggert ausschließlich auf das Attribut `alert_event_id`, nicht auf jeden Sensorabruf oder auf Änderungen von `alerts`:
+
+```yaml
+command_line:
+  - sensor:
+      name: "MariaDB Backup Status"
+      unique_id: "mariadb_backup_status"
+      command: "cat /share/mariadb-backup/status.json"
+      value_template: "{{ value_json.state | default('idle') }}"
+      json_attributes:
+        - alert_event_id
+        - alert_event
+        - alerts
+        - resolutions
+        - updated_at
+      scan_interval: 60
+
+automation:
+  - alias: "MariaDB Backup Alarmtransition"
+    triggers:
+      - trigger: state
+        entity_id: sensor.mariadb_backup_status
+        attribute: alert_event_id
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none
+             and trigger.to_state is not none
+             and trigger.from_state.state not in ['unknown', 'unavailable']
+             and trigger.to_state.state not in ['unknown', 'unavailable'] }}
+    actions:
+      - variables:
+          event: "{{ trigger.to_state.attributes.alert_event | default({}) }}"
+      - choose:
+          - conditions: "{{ event.get('type') == 'activated' }}"
+            sequence:
+              - action: persistent_notification.create
+                data:
+                  title: "MariaDB Backup: Alarm aktiv"
+                  message: "{{ event.get('kind') }} / {{ event.get('detail') }} seit {{ event.get('since') }}"
+          - conditions: "{{ event.get('type') == 'resolved' }}"
+            sequence:
+              - action: persistent_notification.create
+                data:
+                  title: "MariaDB Backup: Recovery"
+                  message: "{{ event.get('kind') }} behoben: {{ event.get('detail') }}"
+```
+
+Vor Verwendung sind Entity-ID, Leserechte unter HAOS, Verhalten bei fehlender Datei, Wiederstart und echte Aktivierung/Recovery zu testen. Die lokalen Tests und dieses Beispiel sind kein produktiver Alarmnachweis.
+
 ## Restore und Grenzen
 
 Nur in eine frische, isolierte MariaDB-Instanz importieren. Manifest und Status vor dem Import prüfen; Definitionen, Views, Zeilenzahlen und Inhalte vergleichen. Ausgeschlossene SQL-Objekte sind nicht Bestandteil des Dumps.

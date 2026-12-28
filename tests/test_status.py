@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import json
 import sys
 import tempfile
@@ -55,6 +56,50 @@ class StatusTests(unittest.TestCase):
                 self.assertFalse(result.usable)
                 self.assertFalse(path.exists())
                 store.close()
+
+    def test_raw_alert_detail_is_quarantined(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "status.json"
+            path.write_text(
+                json.dumps(
+                    {
+                        "state": "idle",
+                        "alerts": {
+                            "backup_failure": {
+                                "since": "2026-01-01T04:00:00+00:00",
+                                "detail": "roh\ntest-secret",
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            store = StatusStore(path)
+            result = store.read_with_state()
+            self.assertTrue(result.present)
+            self.assertFalse(result.usable)
+            self.assertFalse(path.exists())
+            store.close()
+
+    def test_rollback_rename_preserves_idle_status(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "status.json"
+            path.write_text(json.dumps({"state": "idle"}), encoding="utf-8")
+            store = StatusStore(path)
+            self.assertTrue(store.read_with_state().usable)
+            store.close()
+
+            reviewed = path.with_name(".status-pre-rollback-20260128T040000Z.json")
+            path.rename(reviewed)
+            rollback_store = StatusStore(path)
+            result = rollback_store.read_with_state()
+            self.assertFalse(result.present)
+            self.assertTrue(result.usable)
+            rollback_store.close()
+
+            self.assertEqual(json.loads(reviewed.read_text(encoding="utf-8"))["state"], "idle")
+            self.assertTrue(fnmatch.fnmatchcase(reviewed.name, ".status-*"))
+            self.assertEqual(list(path.parent.glob("status.corrupt-*.json")), [])
 
     def test_invalid_utf8_is_quarantined(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -11,6 +11,11 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .alerting import (
+    DETAIL_SCHEDULER_ERROR,
+    capture_alert_state,
+    record_backup_outcome,
+)
 from .backup import (
     BackupAlreadyRunning,
     BackupCancelled,
@@ -20,7 +25,6 @@ from .backup import (
 )
 from .config import AppConfig, ConfigError, load_config
 from .redaction import redact_text, redact_value
-from .safefs import SafeDirectory
 from .scheduler import Scheduler
 from .status import StatusStore
 
@@ -49,20 +53,18 @@ def _safe_error(config: AppConfig, error: BaseException | str) -> str:
     return redact_text(error, _secret_values(config))
 
 
-def _write_scheduler_error(config: AppConfig, error: BaseException) -> None:
+def _write_scheduler_error(
+    config: AppConfig, runner: BackupRunner, error: BaseException
+) -> None:
     """Persistiert Scheduler-eigene Fehler, ohne einen neuen Zielpfad anzulegen."""
     try:
-        with SafeDirectory.open(
-            config.target_dir,
-            create=False,
-            allowed_root=config.target_root,
-            root_device=config.target_root_device,
-            root_inode=config.target_root_inode,
-        ) as directory:
+        with runner._locked() as directory:
             store = StatusStore(directory)
             previous = store.read()
+            alert_state = capture_alert_state(previous)
             payload = BackupRunner._previous_success_fields(previous)
-            finished = datetime.now(timezone.utc).isoformat()
+            finished_at = datetime.now(timezone.utc)
+            finished = finished_at.isoformat()
             payload.update(
                 {
                     "state": "error",
@@ -73,6 +75,14 @@ def _write_scheduler_error(config: AppConfig, error: BaseException) -> None:
                 }
             )
             store.write(redact_value(payload, _secret_values(config)))
+            record_backup_outcome(
+                directory,
+                alert_state,
+                _secret_values(config),
+                error=error,
+                now=finished_at,
+                detail_code=DETAIL_SCHEDULER_ERROR,
+            )
     except Exception as status_error:
         LOG.error(
             "Scheduler-Fehlerstatus nicht schreibbar: %s",
@@ -139,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
         Scheduler(config, runner, stop_event=stop_event).run_forever()
     except Exception as error:
         LOG.error("Scheduler beendet mit Fehler: %s", _safe_error(config, error))
-        _write_scheduler_error(config, error)
+        _write_scheduler_error(config, runner, error)
         return 1
     return 0
 
