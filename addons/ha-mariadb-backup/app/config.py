@@ -31,7 +31,7 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     "schedule": "04:00",
     "timezone": "Europe/Berlin",
     "target_dir": "/share/mariadb-backup",
-    "retention_days": 14,
+    "retention_days": 3,
     "gzip_level": 6,
     "dump_timeout_seconds": 3600,
     "retry_attempts": 3,
@@ -53,7 +53,7 @@ class AppConfig:
     schedule: str = "04:00"
     timezone: str = "Europe/Berlin"
     target_dir: Path = Path("/share/mariadb-backup")
-    retention_days: int = 14
+    retention_days: int = 3
     gzip_level: int = 6
     dump_timeout_seconds: int = 3600
     retry_attempts: int = 3

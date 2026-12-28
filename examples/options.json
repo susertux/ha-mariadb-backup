@@ -7,7 +7,7 @@
   "schedule": "04:00",
   "timezone": "Europe/Berlin",
   "target_dir": "/share/mariadb-backup",
-  "retention_days": 14,
+  "retention_days": 3,
   "gzip_level": 6,
   "dump_timeout_seconds": 3600,
   "retry_attempts": 3,

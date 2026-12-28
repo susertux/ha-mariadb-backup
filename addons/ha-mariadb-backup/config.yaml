@@ -1,7 +1,8 @@
 name: "MariaDB Backup"
 description: "Sichert Tabellen, Views und HA-Historiendaten; ausgeschlossen sind nur SQL-Trigger, -Routinen und -Event-Scheduler-Objekte, nicht die HA-Tabellen states/events."
-version: "0.1.1"
+version: "0.1.2"
 slug: "ha-mariadb-backup"
+image: "ghcr.io/susertux/ha-mariadb-backup"
 stage: "experimental"
 # Das HA-Base-Image bringt seine eigene Init-/S6-Umgebung mit.
 init: false
@@ -36,7 +37,7 @@ options:
   schedule: "04:00"
   timezone: "Europe/Berlin"
   target_dir: "/share/mariadb-backup"
-  retention_days: 14
+  retention_days: 3
   gzip_level: 6
   dump_timeout_seconds: 3600
   retry_attempts: 3

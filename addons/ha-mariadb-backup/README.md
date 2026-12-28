@@ -4,9 +4,9 @@
 
 ![MariaDB Backup Icon](icon.png)
 
-Experimentelle Home-Assistant-Supervisor-App für zeitgesteuerte, komprimierte SQL-Dumps einer externen MariaDB-Datenbank. Version `0.1.1`, ausschließlich `amd64`/`x86_64`.
+Experimentelle Home-Assistant-Supervisor-App für zeitgesteuerte, komprimierte SQL-Dumps einer externen MariaDB-Datenbank. Version `0.1.2`, ausschließlich `amd64`/`x86_64`.
 
-> **Keine Produktivfreigabe und keine App-Store-Veröffentlichung.** Die App ist als experimenteller Stand gekennzeichnet.
+> **Experimentell – Nutzung auf eigene Gefahr.** Vor einem produktiven Einsatz eigene Sicherungen und einen isolierten Restore testen. Für Datenverlust wird keine Haftung übernommen.
 
 ## Sicherungsumfang
 
@@ -32,5 +32,5 @@ Copyright 2026 susertux. Die App steht unter [Apache License 2.0](../../LICENSE)
 
 - Keine TLS-Optionen und keine ARM64-Unterstützung.
 - Kein manueller UI-Dump und kein sichtbarer DB-Verbindungsstatus.
-- Produktive externe Alarmierung inklusive Heartbeat, HAOS-/PVE-Lifecycle und externe verschlüsselte Kopie bleiben offen.
-- Release-Prozess und Veröffentlichung sind weiterhin nicht freigegeben.
+- Produktive externe Alarmierung inklusive Heartbeat bleibt offen. Externe Speicheranbindung mit Export, Verschlüsselung und Restore ist **Roadmap/Nice-to-have**; die Verantwortung für einen manuellen Export liegt beim Nutzer. PVE-Host-Tests sind kein App-Release-Kriterium.
+- App-Quelle: `https://github.com/susertux/ha-mariadb-backup`; Image: `ghcr.io/susertux/ha-mariadb-backup`.

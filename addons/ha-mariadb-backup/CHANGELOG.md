@@ -1,10 +1,17 @@
 # Changelog
 
-## 0.1.1 – unveröffentlichter Teststand, 2026-12-28
+## 0.1.2 – experimenteller Release-Kandidat, 2026-12-28
+
+- GHCR-Image `ghcr.io/susertux/ha-mariadb-backup` und Installationsdoku für den Update-Bezug ergänzt.
+- Der Standard für `retention_days` wurde von 14 auf 3 Tage geändert; `0` deaktiviert weiterhin das Löschen.
+- `AGENTS.md`, `SECURITY.md` und die Dokumentation der Secret-Scans ergänzt.
+- Regressionstest für die Versions- und Image-Metadaten ergänzt.
+
+## 0.1.1 – Teststand, 2026-12-28
 
 - Gültiger initialer `idle`-Status löst beim ersten Dump keine falsche Warnung mehr aus.
 - Die Sekret-Redaktion beschränkt sich auf freie Status-Texte; technische Felder und Alert-Codes bleiben unverändert.
-- Zwei Regressionstests ergänzt; 142 lokale Tests erfolgreich.
+- Regressionstests ergänzt; 142 lokale Tests erfolgreich.
 
 Die offenen Grenzen aus 0.1.0 und die fehlende Produktivfreigabe bleiben bestehen.
 
@@ -21,4 +28,4 @@ Die offenen Grenzen aus 0.1.0 und die fehlende Produktivfreigabe bleiben bestehe
 
 ### Weiter offene Grenzen
 
-Keine Produktivfreigabe. TLS/Trusted-Network, manuelle UI-Funktionen, produktiver Heartbeat, externe verschlüsselte Kopie, HAOS-/PVE-Lifecycle/Rollback und Release-Registry sind noch nicht abgeschlossen. Die Lizenz ist als Apache-2.0 festgelegt; eine Veröffentlichung bleibt gesperrt.
+Experimenteller Stand; Nutzung auf eigene Gefahr. TLS/Trusted-Network, manuelle UI-Funktionen und produktiver Heartbeat bleiben offene Betriebspunkte. Externe Speicheranbindung mit Export, Verschlüsselung und Restore ist Roadmap/Nice-to-have; die Verantwortung für einen manuellen Export liegt beim Nutzer. PVE-Host-Tests sind kein App-Release-Kriterium. Die Lizenz ist Apache-2.0.

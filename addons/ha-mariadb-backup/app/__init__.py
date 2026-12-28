@@ -1,3 +1,3 @@
 """Lokales MariaDB-Backup-Add-on für Home Assistant."""
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"

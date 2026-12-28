@@ -1,6 +1,8 @@
 # MariaDB Backup
 
-Experimentelle Supervisor-App für zeitgesteuerte, komprimierte MariaDB-Sicherungen. Version `0.1.1`, ausschließlich `amd64`/`x86_64`; keine Produktivfreigabe.
+Experimentelle Supervisor-App für zeitgesteuerte, komprimierte MariaDB-Sicherungen. Version `0.1.2`, ausschließlich `amd64`/`x86_64`.
+
+Die App-Quelle ist `https://github.com/susertux/ha-mariadb-backup`, das Image `ghcr.io/susertux/ha-mariadb-backup`. Die Nutzung erfolgt auf eigene Gefahr; vor einem produktiven Einsatz sind eigene Sicherungen und ein isolierter Restore erforderlich. Für Datenverlust wird keine Haftung übernommen.
 
 ## Sicherungsumfang
 
@@ -29,7 +31,7 @@ Das Format `split-v2` enthält drei gzip-Member: Daten, Ausschlussvermerk und Ma
 | `schedule` | `04:00` | Tägliche lokale Zeit `HH:MM` |
 | `timezone` | `Europe/Berlin` | IANA-Zeitzone |
 | `target_dir` | `/share/mariadb-backup` | Ziel unter `/share` oder `/media` |
-| `retention_days` | `14` | Aufbewahrung; `0` deaktiviert das Löschen |
+| `retention_days` | `3` | Aufbewahrung; `0` deaktiviert das Löschen |
 | `gzip_level` | `6` | Kompressionsstufe 1–9 |
 | `dump_timeout_seconds` | `3600` | Zeitlimit für den Dump-Prozess |
 | `retry_attempts` | `3` | Versuche bei geplanten Fehlern, 1–5 |
@@ -98,7 +100,7 @@ Ein Stand ohne Alerting akzeptiert den neuen Baseline-Zustand `idle` nicht und q
 
 Die App selbst versendet keine Benachrichtigungen und bietet derzeit keine HTTP-/Ingress-Status-API. Ein gestoppter Prozess kann seinen eigenen Ausfall nicht melden. Deshalb sind zusätzlich eine externe Überwachung auf `unavailable` beziehungsweise einen überfälligen geplanten Termin, ein unabhängiger Heartbeat/Prozessnachweis und ein betrieblicher Verantwortlicher erforderlich.
 
-Die Transition-Automation wurde **im Core-Devcontainer mit synthetischem Status getestet**; die ergänzte `availability`-Regel wurde separat mit fehlender Statusdatei geprüft. **Der HAOS-Nachweis bleibt offen.** Die Vorlage liest nur die genannten JSON-Felder. Die Automation triggert ausschließlich auf das Attribut `alert_event_id`, nicht auf jeden Sensorabruf oder auf Änderungen von `alerts`:
+Die Transition-Automation wurde **im Core-Devcontainer mit synthetischem Status getestet**; die ergänzte `availability`-Regel wurde separat mit fehlender Statusdatei geprüft. **Auf VM102 sind die HAOS-Statusleserechte und der externe Prozessalarm mit Heartbeat nachgewiesen; ein produktiver Dauerbetrieb ist dadurch nicht freigegeben.** Die Vorlage liest nur die genannten JSON-Felder. Die Automation triggert ausschließlich auf das Attribut `alert_event_id`, nicht auf jeden Sensorabruf oder auf Änderungen von `alerts`:
 
 ```yaml
 command_line:
@@ -151,7 +153,15 @@ Die `availability`-Regel ist erforderlich: Ohne sie wird eine fehlende Datei bei
 
 Ein separater synthetischer Core-Test prüfte außerdem einen terminbezogenen externen Monitor: Alter `updated_at` bei künftig geplantem `next_scheduled_for` blieb ohne Alarm; ein überfälliger Termin ohne passende Quittierung und eine fehlende Datei erzeugten jeweils genau eine Aktivierung und Recovery ohne Duplikate durch wiederholtes Polling. `updated_at` ist kein Heartbeat. Eine produktive externe Schwelle muss aus Schedule, Dump-Dauer und Retry abgeleitet werden; ein hängender oder gestoppter Prozess benötigt einen unabhängigen Heartbeat/Prozessnachweis.
 
-Vor Verwendung sind Entity-ID, Leserechte unter HAOS, Wiederstart und echte Aktivierung/Recovery zu testen. Die lokalen Tests und dieses Beispiel sind kein produktiver Alarmnachweis.
+Auf VM102 wurden die Leserechte der `0640`-Statusdatei, die geladene Automation und ein unabhängiger Prozessmonitor mit echten Down-/Recovery-Notifications nachgewiesen. Ein künstlicher Backup-Fehler wurde nicht injiziert; für einen Produktivbetrieb sind Alarmschwelle, Verantwortlichkeit und ein dauerhafter Heartbeat noch festzulegen.
+
+## Betriebsentscheidungen 2026-12-28
+
+- **Netz/TLS:** Die App hat keine TLS-Optionen. Verwendet wird ausschließlich ein ausdrücklich vertrauenswürdiges internes Netz; ein unverschlüsselter produktiver oder unvertrauenswürdiger Netzbetrieb ist nicht freigegeben.
+- **Datenbankkonto:** Auf VM102 sind global nur `USAGE` sowie auf `homeassistant.*` nur `SELECT` und `SHOW VIEW` nachgewiesen, ohne aktive Rolle. Die Hostfreigabe `%` ist eine Testgrenze und vor einem Produktivbetrieb durch eine passende enge Hostfreigabe zu ersetzen.
+- **Schedule und Retention:** Der Standardtermin bleibt `04:00` in `Europe/Berlin`. Der Standard für `retention_days` ist `3`; `0` deaktiviert das Löschen. Vor einer produktiven Aktivierung sind Backup-Fenster, Ressourcenbedarf und vorhandene HA-Backup-Termine zu prüfen und ausdrücklich festzulegen.
+- **Externe Speicherung:** Export, externe verschlüsselte Ablage und Restore sind **Roadmap/Nice-to-have**. Die App speichert intern; die Verantwortung für einen manuellen Export und dessen Sicherheit liegt beim Nutzer.
+- **Alarmierung:** Die produktive Schwelle wird aus Schedule, Dump-Dauer und Retry abgeleitet. Ein gestoppter oder hängender Prozess benötigt einen unabhängigen Heartbeat; `updated_at` allein ist keiner.
 
 ## Lizenz
 

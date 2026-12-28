@@ -14,7 +14,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "addons" / "ha-mariadb-backup"))
 
 from app import __version__  # noqa: E402
-from app.config import ConfigError, config_from_mapping, load_config  # noqa: E402
+from app.config import (  # noqa: E402
+    AppConfig,
+    ConfigError,
+    DEFAULT_OPTIONS,
+    config_from_mapping,
+    load_config,
+)
 
 
 class ConfigTests(unittest.TestCase):
@@ -209,11 +215,23 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             load_config(path, allowed_roots=(self.root,), environ={})
 
+    def test_retention_default_is_consistent(self) -> None:
+        addon = PROJECT_ROOT / "addons" / "ha-mariadb-backup"
+        config = yaml.safe_load((addon / "config.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(DEFAULT_OPTIONS["retention_days"], 3)
+        self.assertEqual(AppConfig().retention_days, 3)
+        self.assertEqual(config["options"]["retention_days"], 3)
+        for name in ("options.json", "options.demo.json"):
+            with self.subTest(example=name):
+                example = json.loads((PROJECT_ROOT / "examples" / name).read_text(encoding="utf-8"))
+                self.assertEqual(example["retention_days"], 3)
+
     def test_app_version_is_consistent_across_metadata(self) -> None:
         addon = PROJECT_ROOT / "addons" / "ha-mariadb-backup"
         config = yaml.safe_load((addon / "config.yaml").read_text(encoding="utf-8"))
         dockerfile = (addon / "Dockerfile").read_text(encoding="utf-8")
         self.assertEqual(__version__, config["version"])
+        self.assertEqual(config["image"], "ghcr.io/susertux/ha-mariadb-backup")
         self.assertIn(f"ARG APP_VERSION={config['version']}\n", dockerfile)
         self.assertIn(
             'LABEL org.opencontainers.image.version="${APP_VERSION}"',
