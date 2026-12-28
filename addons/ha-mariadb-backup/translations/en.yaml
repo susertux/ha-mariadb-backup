@@ -1,0 +1,44 @@
+---
+configuration:
+  db_host:
+    name: "Database host"
+    description: "Hostname or IP address of the MariaDB server."
+  db_port:
+    name: "Database port"
+    description: "TCP port of the MariaDB server."
+  db_name:
+    name: "Database name"
+    description: "Name of the database to back up."
+  db_user:
+    name: "Database user"
+    description: "Dedicated MariaDB account used for backups."
+  db_password_file:
+    name: "Password file"
+    description: "Path to a regular file with mode 0600 containing the database password; the parent directory must have mode 0700."
+  schedule:
+    name: "Backup schedule"
+    description: "Daily local start time in HH:MM format."
+  timezone:
+    name: "Timezone"
+    description: "IANA timezone used for the schedule."
+  target_dir:
+    name: "Target directory"
+    description: "Directory below /share or /media where backups are stored."
+  retention_days:
+    name: "Retention days"
+    description: "Days to keep backups; 0 disables automatic deletion."
+  gzip_level:
+    name: "gzip compression level"
+    description: "gzip compression level from 1 (fast) to 9 (high)."
+  dump_timeout_seconds:
+    name: "Dump timeout"
+    description: "Maximum runtime of the dump process in seconds."
+  retry_attempts:
+    name: "Retry attempts"
+    description: "Maximum number of attempts for a scheduled backup (1-5)."
+  retry_backoff_seconds:
+    name: "Retry delay"
+    description: "Delay between attempts in seconds (0-3600)."
+  run_on_start:
+    name: "Run on start"
+    description: "Run an additional backup when the app starts."

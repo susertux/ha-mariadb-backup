@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "addons" / "ha-mariadb-backup"))
 
+from app import __version__  # noqa: E402
 from app.config import ConfigError, config_from_mapping, load_config  # noqa: E402
 
 
@@ -204,6 +208,58 @@ class ConfigTests(unittest.TestCase):
         path.write_bytes(b"\xff\xfe")
         with self.assertRaises(ConfigError):
             load_config(path, allowed_roots=(self.root,), environ={})
+
+    def test_app_version_is_consistent_across_metadata(self) -> None:
+        addon = PROJECT_ROOT / "addons" / "ha-mariadb-backup"
+        config = yaml.safe_load((addon / "config.yaml").read_text(encoding="utf-8"))
+        dockerfile = (addon / "Dockerfile").read_text(encoding="utf-8")
+        self.assertEqual(__version__, config["version"])
+        self.assertIn(f"ARG APP_VERSION={config['version']}\n", dockerfile)
+        self.assertIn(
+            'LABEL org.opencontainers.image.version="${APP_VERSION}"',
+            dockerfile,
+        )
+
+    def test_app_logo_is_a_landscape_png(self) -> None:
+        logo = PROJECT_ROOT / "addons" / "ha-mariadb-backup" / "logo.png"
+        data = logo.read_bytes()
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(data[12:16], b"IHDR")
+        width, height = struct.unpack(">II", data[16:24])
+        self.assertGreater(width, height)
+        self.assertGreaterEqual(width, 250)
+        self.assertGreaterEqual(height, 100)
+
+    def test_app_icon_is_a_square_png(self) -> None:
+        icon = PROJECT_ROOT / "addons" / "ha-mariadb-backup" / "icon.png"
+        data = icon.read_bytes()
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(data[12:16], b"IHDR")
+        width, height = struct.unpack(">II", data[16:24])
+        self.assertEqual(width, height)
+        self.assertGreaterEqual(width, 128)
+
+    def test_option_translations_cover_schema_in_english_and_german(self) -> None:
+        addon = PROJECT_ROOT / "addons" / "ha-mariadb-backup"
+        config = yaml.safe_load((addon / "config.yaml").read_text(encoding="utf-8"))
+        schema_keys = set(config["schema"])
+        for language in ("en", "de"):
+            with self.subTest(language=language):
+                path = addon / "translations" / f"{language}.yaml"
+                translated = yaml.safe_load(path.read_text(encoding="utf-8"))
+                options = translated["configuration"]
+                self.assertEqual(set(options), schema_keys)
+                for key, entry in options.items():
+                    self.assertIsInstance(entry, dict)
+                    self.assertTrue(entry.get("name"), f"{language}:{key} name")
+                    self.assertTrue(entry.get("description"), f"{language}:{key} description")
+
+    def test_apache_license_and_copyright_are_present(self) -> None:
+        license_text = (PROJECT_ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertTrue(license_text.startswith("Copyright 2026 susertux\n"))
+        self.assertIn("Apache License", license_text)
+        self.assertIn("Version 2.0, January 2004", license_text)
+        self.assertIn("END OF TERMS AND CONDITIONS", license_text)
 
 
 if __name__ == "__main__":

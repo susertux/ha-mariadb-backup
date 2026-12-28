@@ -1,0 +1,44 @@
+---
+configuration:
+  db_host:
+    name: "Datenbank-Host"
+    description: "Hostname oder IP-Adresse des MariaDB-Servers."
+  db_port:
+    name: "Datenbankport"
+    description: "TCP-Port des MariaDB-Servers."
+  db_name:
+    name: "Datenbankname"
+    description: "Name der zu sichernden Datenbank."
+  db_user:
+    name: "Datenbankbenutzer"
+    description: "Dediziertes MariaDB-Konto für die Sicherungen."
+  db_password_file:
+    name: "Passwortdatei"
+    description: "Pfad zu einer regulären Datei mit Modus 0600, die das Datenbankpasswort enthält; das Elternverzeichnis benötigt Modus 0700."
+  schedule:
+    name: "Backup-Zeitplan"
+    description: "Tägliche lokale Startzeit im Format HH:MM."
+  timezone:
+    name: "Zeitzone"
+    description: "IANA-Zeitzone für den Zeitplan."
+  target_dir:
+    name: "Zielverzeichnis"
+    description: "Verzeichnis unter /share oder /media für die Sicherungen."
+  retention_days:
+    name: "Aufbewahrung in Tagen"
+    description: "Aufbewahrungsdauer in Tagen; 0 deaktiviert das automatische Löschen."
+  gzip_level:
+    name: "gzip-Kompressionsstufe"
+    description: "gzip-Kompressionsstufe von 1 (schnell) bis 9 (stark)."
+  dump_timeout_seconds:
+    name: "Dump-Zeitlimit"
+    description: "Maximale Laufzeit des Dump-Prozesses in Sekunden."
+  retry_attempts:
+    name: "Wiederholungsversuche"
+    description: "Maximale Anzahl der Versuche für ein geplantes Backup (1-5)."
+  retry_backoff_seconds:
+    name: "Wartezeit zwischen Versuchen"
+    description: "Wartezeit zwischen den Versuchen in Sekunden (0-3600)."
+  run_on_start:
+    name: "Beim Start ausführen"
+    description: "Beim App-Start ein zusätzliches Backup ausführen."

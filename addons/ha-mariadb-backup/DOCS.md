@@ -36,6 +36,8 @@ Das Format `split-v2` enthält drei gzip-Member: Daten, Ausschlussvermerk und Ma
 | `retry_backoff_seconds` | `300` | Pause zwischen Versuchen, 0–3600 |
 | `run_on_start` | `false` | Zusätzlicher Lauf beim Start |
 
+Die Labels und Hilfetexte der Optionen sind in `translations/de.yaml` und `translations/en.yaml` hinterlegt. Fehlt eine Sprache, verwendet die Home-Assistant-Oberfläche Englisch als Fallback.
+
 Die Supervisor-Option `run_once` existiert nicht mehr. Gespeicherte Alt-Optionen vor einem Update entfernen; die Konfiguration lehnt sie mit Migrationshinweis ab. `--once` ist nur ein CLI-Flag für lokale oder isolierte Docker-Tests.
 
 ## Datenbankkonto und Secret
@@ -94,9 +96,9 @@ Ein Stand ohne Alerting akzeptiert den neuen Baseline-Zustand `idle` nicht und q
 
 ### Externe Home-Assistant-Anbindung
 
-Die App selbst versendet keine Benachrichtigungen und bietet derzeit keine HTTP-/Ingress-Status-API. Ein gestoppter Prozess kann seinen eigenen Ausfall nicht melden. Deshalb sind zusätzlich eine externe Überwachung auf `unavailable` beziehungsweise einen zu alten `updated_at` und ein betrieblicher Verantwortlicher erforderlich.
+Die App selbst versendet keine Benachrichtigungen und bietet derzeit keine HTTP-/Ingress-Status-API. Ein gestoppter Prozess kann seinen eigenen Ausfall nicht melden. Deshalb sind zusätzlich eine externe Überwachung auf `unavailable` beziehungsweise einen überfälligen geplanten Termin, ein unabhängiger Heartbeat/Prozessnachweis und ein betrieblicher Verantwortlicher erforderlich.
 
-Die folgende **auf HAOS noch nicht getestete Vorlage** liest nur die genannten JSON-Felder. Die Automation triggert ausschließlich auf das Attribut `alert_event_id`, nicht auf jeden Sensorabruf oder auf Änderungen von `alerts`:
+Die Transition-Automation wurde **im Core-Devcontainer mit synthetischem Status getestet**; die ergänzte `availability`-Regel wurde separat mit fehlender Statusdatei geprüft. **Der HAOS-Nachweis bleibt offen.** Die Vorlage liest nur die genannten JSON-Felder. Die Automation triggert ausschließlich auf das Attribut `alert_event_id`, nicht auf jeden Sensorabruf oder auf Änderungen von `alerts`:
 
 ```yaml
 command_line:
@@ -104,6 +106,7 @@ command_line:
       name: "MariaDB Backup Status"
       unique_id: "mariadb_backup_status"
       command: "cat /share/mariadb-backup/status.json"
+      availability: "{{ value is not none and value_json is defined }}"
       value_template: "{{ value_json.state | default('idle') }}"
       json_attributes:
         - alert_event_id
@@ -144,7 +147,15 @@ automation:
                   message: "{{ event.get('kind') }} behoben: {{ event.get('detail') }}"
 ```
 
-Vor Verwendung sind Entity-ID, Leserechte unter HAOS, Verhalten bei fehlender Datei, Wiederstart und echte Aktivierung/Recovery zu testen. Die lokalen Tests und dieses Beispiel sind kein produktiver Alarmnachweis.
+Die `availability`-Regel ist erforderlich: Ohne sie wird eine fehlende Datei bei `command_line` zu `unknown`, und das Wert-Template wird nicht ausgeführt.
+
+Ein separater synthetischer Core-Test prüfte außerdem einen terminbezogenen externen Monitor: Alter `updated_at` bei künftig geplantem `next_scheduled_for` blieb ohne Alarm; ein überfälliger Termin ohne passende Quittierung und eine fehlende Datei erzeugten jeweils genau eine Aktivierung und Recovery ohne Duplikate durch wiederholtes Polling. `updated_at` ist kein Heartbeat. Eine produktive externe Schwelle muss aus Schedule, Dump-Dauer und Retry abgeleitet werden; ein hängender oder gestoppter Prozess benötigt einen unabhängigen Heartbeat/Prozessnachweis.
+
+Vor Verwendung sind Entity-ID, Leserechte unter HAOS, Wiederstart und echte Aktivierung/Recovery zu testen. Die lokalen Tests und dieses Beispiel sind kein produktiver Alarmnachweis.
+
+## Lizenz
+
+Copyright 2026 susertux. Diese App steht unter [Apache License 2.0](../../LICENSE). Base-Image und installierte Pakete behalten ihre eigenen Lizenzen.
 
 ## Restore und Grenzen
 

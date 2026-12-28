@@ -41,7 +41,7 @@ Ein Supervisor-Start verwendet immer den Scheduler. `run_on_start: false` verhin
 
 Die App enthält Zeitplan, Lock, Wiederholungen, Dump-Timeout, gzip-/SHA-256-Prüfung, atomare Veröffentlichung per Hard Link, Statusdatei und Retention. Ein neuer Dump wird erst nach Integritätsprüfung atomar veröffentlicht; der Erfolgsstatus folgt erst nach erfolgreicher Endprüfung. Retention ist an einen nachweisbar dauerhaften Status und Schutzregeln gebunden.
 
-Lokale Alarmübergänge für Backup-/Scheduler-Fehler, verpasste Termine und Recovery sind in `status.json` implementiert und lokal getestet. Sie verwenden feste Detail-Codes und einen Transition-Zähler statt roher Fehlertexte. Post-Publish-Fälle bleiben bis zur manuellen Prüfung aktiv. Die App versendet selbst keine Benachrichtigungen; externe Home-Assistant-Automation, die Überwachung eines gestoppten Prozesses und der HAOS-Nachweis bleiben erforderlich. Felder, Grenzen und eine ungetestete YAML-Vorlage stehen in [der App-Dokumentation](addons/ha-mariadb-backup/DOCS.md).
+Lokale Alarmübergänge für Backup-/Scheduler-Fehler, verpasste Termine und Recovery sind in `status.json` implementiert und lokal getestet. Sie verwenden feste Detail-Codes und einen Transition-Zähler statt roher Fehlertexte. Post-Publish-Fälle bleiben bis zur manuellen Prüfung aktiv. Die App versendet selbst keine Benachrichtigungen; externe Home-Assistant-Automation, die Überwachung eines gestoppten Prozesses und der HAOS-Nachweis bleiben erforderlich. Felder, Grenzen und eine YAML-Vorlage, deren Transition- und Verfügbarkeitslogik im Core-Devcontainer synthetisch getestet wurde, stehen in [der App-Dokumentation](addons/ha-mariadb-backup/DOCS.md).
 
 Supervisor-Backups können App-Optionen und Supervisor-Metadaten enthalten. Verschlüsselung und geschützte Aufbewahrung dieser Archive sind erforderlich; `backup_exclude` ist keine alleinige Secret-Grenze.
 
@@ -62,7 +62,16 @@ Die Tests verwenden temporäre Verzeichnisse und synthetische Daten. Die Demo nu
 
 - Experimenteller Stand ohne Produktivfreigabe.
 - Keine TLS-Optionen und keine ARM64-Unterstützung.
-- Kein manueller UI-Dump, kein sichtbarer DB-Verbindungsstatus und kein App-Logo.
-- Externe Alarmierungsanbindung und HAOS-Lifecycle-/Rollback-Nachweis sowie eine externe verschlüsselte Kopie bleiben offene Betriebsaufgaben.
+- Release-Prozess und Veröffentlichung sind weiterhin nicht freigegeben. Lizenz: [Apache-2.0](LICENSE).
+- Kein manueller UI-Dump und kein sichtbarer DB-Verbindungsstatus. Eigene Grafiken liegen als `addons/ha-mariadb-backup/logo.png` und `icon.png` bei.
+- Produktive externe Alarmierung inklusive Heartbeat, HAOS-Lifecycle-/Rollback-Nachweis sowie eine externe verschlüsselte Kopie bleiben offene Betriebsaufgaben.
 
 `repository.json` bezeichnet die vorgesehene private Review-Adresse, nicht eine produktive App-Store-Quelle.
+
+## Lizenz
+
+Copyright 2026 susertux. Der Code steht unter [Apache License 2.0](LICENSE). Base-Image und installierte Pakete behalten ihre eigenen Lizenzen.
+
+## KI-Transparenz
+
+Die Entwicklung dieser App wurde mit einem KI-Coding-Agenten unterstützt. Vor einer Veröffentlichung sind die Änderungen durch den Maintainer zu prüfen; es werden keine autonomen Pull Requests, Issues oder Review-Kommentare erstellt.
