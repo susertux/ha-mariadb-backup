@@ -21,15 +21,21 @@ def redact_text(
     return text if limit is None else text[:limit]
 
 
-def redact_value(value: Any, secrets: Iterable[str | None]) -> Any:
-    """Redigiert Strings rekursiv in Status-Payloads, ohne deren Struktur zu ändern."""
+def redact_value(
+    value: dict[str, Any], secrets: Iterable[str | None]
+) -> dict[str, Any]:
+    """Redigiert freie Textfelder, ohne technische Statuswerte zu verändern."""
 
-    if isinstance(value, str):
-        return redact_text(value, secrets, limit=None)
-    if isinstance(value, list):
-        return [redact_value(item, secrets) for item in value]
-    if isinstance(value, tuple):
-        return tuple(redact_value(item, secrets) for item in value)
-    if isinstance(value, dict):
-        return {key: redact_value(item, secrets) for key, item in value.items()}
-    return value
+    payload = dict(value)
+    for field in ("error", "warnings"):
+        item = payload.get(field)
+        if isinstance(item, str):
+            payload[field] = redact_text(item, secrets, limit=None)
+        elif isinstance(item, list):
+            payload[field] = [
+                redact_text(entry, secrets, limit=None)
+                if isinstance(entry, str)
+                else entry
+                for entry in item
+            ]
+    return payload

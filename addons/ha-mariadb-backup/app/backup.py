@@ -321,7 +321,7 @@ class BackupRunner:
         if alert_state is not None:
             alert_state.update(capture_alert_state(previous))
         previous_identity = self._previous_success_identity(previous, directory)
-        previous_status_unusable = status_read.present and previous_identity is None
+        previous_status_unusable = status_read.present and not status_read.usable
         started = self._now()
         temporary_name: str | None = None
         temporary_descriptor: int | None = None

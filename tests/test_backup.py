@@ -133,6 +133,20 @@ class BackupTests(unittest.TestCase):
         self.assertNotIn("test-secret", json.dumps(status))
         self.assertEqual(list(self.target.glob(".dump-*")), [])
 
+    def test_first_run_with_idle_status_has_no_warning_or_alert(self) -> None:
+        self.target.mkdir()
+        store = StatusStore(self.target)
+        store.write({"state": "idle"})
+        store.close()
+
+        result = self.runner().run()
+
+        self.assertEqual(result.warnings, ())
+        status = json.loads((self.target / "status.json").read_text(encoding="utf-8"))
+        self.assertEqual(status["state"], "success")
+        self.assertEqual(status.get("alerts", {}), {})
+        self.assertEqual(list(self.target.glob("status.corrupt-*.json")), [])
+
     def test_failed_dump_preserves_previous_success_and_leaves_no_new_file(self) -> None:
         first = self.runner().run()
         first_status = json.loads((self.target / "status.json").read_text(encoding="utf-8"))
@@ -450,6 +464,34 @@ class BackupTests(unittest.TestCase):
             result = self.runner().run()
         self.assertTrue(result.path.exists())
         self.assertTrue(any("trotz Exit 0" in warning for warning in result.warnings))
+
+    def test_secret_substring_preserves_status_and_alert_codes(self) -> None:
+        for fragment in ("failure", "warning"):
+            with self.subTest(fragment=fragment):
+                self.target = self.root / f"backups-{fragment}"
+                config = self.make_config(db_password=fragment)
+                with patch.dict(os.environ, {"FAKE_DUMP_STDERR": fragment}):
+                    result = self.runner(config).run()
+
+                self.assertTrue(any("***" in warning for warning in result.warnings))
+                status = json.loads(
+                    (self.target / "status.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(status["state"], "success")
+                self.assertEqual(status["last_file"], result.path.name)
+                self.assertEqual(status["last_path"], str(result.path))
+                self.assertNotIn(fragment, "\n".join(status["warnings"]))
+                self.assertEqual(
+                    status["alerts"]["backup_failure"]["detail"], "backup_warning"
+                )
+                self.assertEqual(status["alert_event"]["kind"], "backup_failure")
+                self.assertEqual(status["alert_event"]["detail"], "backup_warning")
+
+                store = StatusStore(self.target)
+                read = store.read_with_state()
+                store.close()
+                self.assertTrue(read.usable)
+                self.assertEqual(list(self.target.glob("status.corrupt-*.json")), [])
 
     def test_secret_is_redacted_in_warnings_and_status(self) -> None:
         with patch.dict(os.environ, {"FAKE_DUMP_STDERR": "test-secret"}):
