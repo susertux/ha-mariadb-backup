@@ -1,6 +1,6 @@
 # MariaDB Backup
 
-Experimentelle Supervisor-App für zeitgesteuerte, komprimierte MariaDB-Sicherungen. Version `0.1.0`, ausschließlich `amd64`/`x86_64`; keine Produktivfreigabe.
+Experimentelle Supervisor-App für zeitgesteuerte, komprimierte MariaDB-Sicherungen. Version `0.1.1`, ausschließlich `amd64`/`x86_64`; keine Produktivfreigabe.
 
 ## Sicherungsumfang
 

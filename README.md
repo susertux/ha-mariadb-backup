@@ -2,7 +2,7 @@
 
 Experimentelle Home-Assistant-Supervisor-App für zeitgesteuerte, komprimierte SQL-Dumps einer externen MariaDB-Datenbank.
 
-> **Review-Snapshot:** Dieser Stand enthält keine Git-History und keine internen Produktiv- oder Infrastrukturmetadaten. Version `0.1.0`, ausschließlich `amd64`/`x86_64`. Es besteht keine Produktivfreigabe und keine App-Store-Veröffentlichung.
+> **Review-Snapshot:** Dieser Stand enthält keine Git-History und keine internen Produktiv- oder Infrastrukturmetadaten. Version `0.1.1`, ausschließlich `amd64`/`x86_64`. Es besteht keine Produktivfreigabe und keine App-Store-Veröffentlichung.
 
 ## Sicherungsumfang
 

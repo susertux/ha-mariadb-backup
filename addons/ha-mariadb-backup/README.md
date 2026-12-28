@@ -4,7 +4,7 @@
 
 ![MariaDB Backup Icon](icon.png)
 
-Experimentelle Home-Assistant-Supervisor-App für zeitgesteuerte, komprimierte SQL-Dumps einer externen MariaDB-Datenbank. Version `0.1.0`, ausschließlich `amd64`/`x86_64`.
+Experimentelle Home-Assistant-Supervisor-App für zeitgesteuerte, komprimierte SQL-Dumps einer externen MariaDB-Datenbank. Version `0.1.1`, ausschließlich `amd64`/`x86_64`.
 
 > **Keine Produktivfreigabe und keine App-Store-Veröffentlichung.** Die App ist als experimenteller Stand gekennzeichnet.
 

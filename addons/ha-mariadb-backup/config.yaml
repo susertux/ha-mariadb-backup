@@ -1,6 +1,6 @@
 name: "MariaDB Backup"
 description: "Sichert Tabellen, Views und HA-Historiendaten; ausgeschlossen sind nur SQL-Trigger, -Routinen und -Event-Scheduler-Objekte, nicht die HA-Tabellen states/events."
-version: "0.1.0"
+version: "0.1.1"
 slug: "ha-mariadb-backup"
 stage: "experimental"
 # Das HA-Base-Image bringt seine eigene Init-/S6-Umgebung mit.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 – unveröffentlichter Teststand, 2026-12-28
+
+- Gültiger initialer `idle`-Status löst beim ersten Dump keine falsche Warnung mehr aus.
+- Die Sekret-Redaktion beschränkt sich auf freie Status-Texte; technische Felder und Alert-Codes bleiben unverändert.
+- Zwei Regressionstests ergänzt; 142 lokale Tests erfolgreich.
+
+Die offenen Grenzen aus 0.1.0 und die fehlende Produktivfreigabe bleiben bestehen.
+
 ## 0.1.0 – unveröffentlichter Arbeitsstand, 2026-12-28
 
 - Experimenteller Supervisor-Stand für zeitgesteuerte MariaDB-SQL-Dumps mit genau einem Datenbankkonto.
