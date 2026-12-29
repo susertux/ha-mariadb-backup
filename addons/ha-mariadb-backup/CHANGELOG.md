@@ -8,6 +8,7 @@
 - Regressionstest für die Versions- und Image-Metadaten ergänzt.
 - App- und Projekt-Dokumentation auf eine nutzerorientierte Einrichtung und eine separate technische Referenz umgestellt.
 - Eigenen CI-Workflow für die Projektchecks bei Pushes und Pull Requests ergänzt.
+- Manuellen GitHub-Actions-Build für künftige GHCR-Images mit Schutz vor überschriebenen Tags ergänzt.
 
 ## 0.1.1 – Teststand, 2026-12-28
 

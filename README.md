@@ -32,6 +32,8 @@ App-Code, Tests und lokale Prüfskripte liegen in [`addons/`](addons/), [`tests/
 
 Bei Pushes und Pull Requests auf `main` führt der [Check-Workflow](.github/workflows/check.yml) die Projektchecks aus.
 
+Der [Image-Workflow](.github/workflows/image.yml) wird manuell gestartet. `publish=false` prüft nur den Build; `publish=true` pusht eine neue Version nach GHCR. Vorhandene Version-Tags werden abgelehnt und nicht überschrieben.
+
 Vor jedem Push werden Working Tree und Git-History des Kandidaten mit **gitleaks** und **Trufflehog** geprüft. Trufflehog läuft ohne Online-Verifikation und Update-Check; Berichte und mögliche Fundwerte bleiben privat. Die Prüfung wird für jeden neuen Kandidaten wiederholt.
 
 ## Lizenz

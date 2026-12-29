@@ -1,0 +1,98 @@
+name: Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Image nach erfolgreichem Build zu GHCR pushen"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ghcr-ha-mariadb-backup
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Image bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: PyYAML installieren
+        run: python -m pip install --disable-pip-version-check PyYAML==6.0.3
+      - name: Projektchecks ausführen
+        run: sh scripts/check.sh
+      - name: Buildx einrichten
+        uses: docker/setup-buildx-action@v3
+      - name: Version und Image-Tag bestimmen
+        id: version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' addons/ha-mariadb-backup/config.yaml)
+          if [ -z "$version" ]; then
+            echo "Version in config.yaml nicht gefunden"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/susertux/ha-mariadb-backup:$version" >> "$GITHUB_OUTPUT"
+      - name: Bei GHCR anmelden
+        if: inputs.publish
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Vorhandenen Tag schützen
+        if: inputs.publish
+        env:
+          IMAGE: ${{ steps.version.outputs.image }}
+        run: |
+          set +e
+          output=$(docker buildx imagetools inspect "$IMAGE" 2>&1)
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "Tag $IMAGE existiert bereits. Version erhöhen; es wird nichts überschrieben."
+            exit 1
+          fi
+          if ! printf '%s' "$output" | grep -Eqi 'not found|manifest unknown|404'; then
+            printf '%s\n' "$output"
+            echo "Tag-Prüfung nicht eindeutig; Push abgebrochen."
+            exit 1
+          fi
+      - name: Image bauen
+        uses: docker/build-push-action@v6
+        with:
+          context: addons/ha-mariadb-backup
+          platforms: linux/amd64
+          tags: ${{ steps.version.outputs.image }}
+          labels: org.opencontainers.image.source=https://github.com/susertux/ha-mariadb-backup
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.version }}
+          push: ${{ inputs.publish }}
+          load: ${{ !inputs.publish }}
+          provenance: false
+          sbom: false
+      - name: Lokales Image prüfen
+        if: ${{ !inputs.publish }}
+        env:
+          IMAGE: ${{ steps.version.outputs.image }}
+        run: docker image inspect "$IMAGE" --format '{{.Id}}'
+      - name: Veröffentlichte Manifest prüfen
+        if: inputs.publish
+        env:
+          IMAGE: ${{ steps.version.outputs.image }}
+        run: docker buildx imagetools inspect "$IMAGE" >/dev/null
