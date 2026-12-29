@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3-rc.1 – experimenteller Release-Kandidat, 2026-12-29
+
+- Versionsmetadaten und Dokumentation auf `0.1.3-rc.1` angehoben; der Stand bleibt als `experimental` gekennzeichnet.
+- Backup-Code und Backup-Verhalten bleiben gegenüber `0.1.2` unverändert.
+- GitHub-Actions-Workflows auf Node24 aktualisiert; der Image-Tag ist ausschließlich `0.1.3-rc.1`, ohne `latest`.
+
 ## 0.1.2 – experimenteller Stand, 2026-12-28
 
 - GHCR-Image `ghcr.io/susertux/ha-mariadb-backup` und Installationsdoku für den Update-Bezug ergänzt.

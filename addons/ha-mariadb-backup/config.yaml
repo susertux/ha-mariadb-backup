@@ -1,6 +1,6 @@
 name: "MariaDB Backup"
 description: "Sichert Tabellen, Views und HA-Historiendaten; ausgeschlossen sind nur SQL-Trigger, -Routinen und -Event-Scheduler-Objekte, nicht die HA-Tabellen states/events."
-version: "0.1.2"
+version: "0.1.3-rc.1"
 slug: "ha-mariadb-backup"
 image: "ghcr.io/susertux/ha-mariadb-backup"
 stage: "experimental"

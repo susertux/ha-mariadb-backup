@@ -1,6 +1,6 @@
 # MariaDB Backup
 
-Experimentelle Home-Assistant-Supervisor-App für zeitgesteuerte, komprimierte Backups einer MariaDB-Datenbank. Version `0.1.2`, ausschließlich `amd64`/`x86_64`.
+Experimentelle Home-Assistant-Supervisor-App für zeitgesteuerte, komprimierte Backups einer MariaDB-Datenbank. Version `0.1.3-rc.1`, ausschließlich `amd64`/`x86_64`.
 
 > **Experimentell – Nutzung auf eigene Gefahr.** Lege vor dem produktiven Einsatz eigene Sicherungen an und teste einen Restore in einer isolierten MariaDB-Instanz. Für Datenverlust wird keine Haftung übernommen.
 
