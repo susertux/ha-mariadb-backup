@@ -2,11 +2,56 @@
 
 Experimentelle Supervisor-App für zeitgesteuerte, komprimierte MariaDB-Sicherungen. Version `0.1.2`, ausschließlich `amd64`/`x86_64`.
 
-Die App-Quelle ist `https://github.com/susertux/ha-mariadb-backup`, das Image `ghcr.io/susertux/ha-mariadb-backup`. Die Nutzung erfolgt auf eigene Gefahr; vor einem produktiven Einsatz sind eigene Sicherungen und ein isolierter Restore erforderlich. Für Datenverlust wird keine Haftung übernommen.
+> **Experimentell – Nutzung auf eigene Gefahr.** Lege vor dem produktiven Einsatz eigene Sicherungen an und teste einen Restore in einer isolierten MariaDB-Instanz. Für Datenverlust wird keine Haftung übernommen.
+
+## Einrichtung
+
+### 1. Voraussetzungen prüfen
+
+- Die MariaDB-Datenbank muss erreichbar sein und für den Dump geeignete transaktionale Tabellen, insbesondere InnoDB, verwenden. DDL-Arbeiten müssen während des Dumps pausieren.
+- Die App hat keine TLS-Optionen. Verwende sie nur in einem vertrauenswürdigen internen Netz.
+- Als Ziel ist ein Verzeichnis unter `/share` oder `/media` mit ausreichend Platz vorgesehen, beispielsweise `/share/mariadb-backup`. Das Zielverzeichnis legt die App bei Bedarf an.
+
+### 2. Datenbankkonto anlegen
+
+Lege mit einem administrierenden Datenbankzugang ein eigenes Konto an, beispielsweise `ha_backup`. Es benötigt auf der zu sichernden Datenbank ausschließlich `SELECT` und `SHOW VIEW`; keine `ALL PRIVILEGES`, kein `GRANT OPTION`, keine rollenbasierten Grants oder aktiven Rollen und keine zusätzlichen Rechte für Trigger, Routinen oder Events. Ausgaben von `SHOW GRANTS` vor dem Teilen auf Authentication-Hashes und andere Secrets prüfen.
+
+Die [SQL-Vorlage](https://github.com/susertux/ha-mariadb-backup/blob/main/examples/create-backup-user.sql.example) enthält die notwendigen Befehle. Ersetze darin `ADDON_HOST_PLACEHOLDER` durch die tatsächliche Quelladresse der App und `CHANGE_ME_DATA` durch ein langes, einzigartiges Passwort, bevor du sie ausführst. Prüfe die vergebenen Rechte anschließend lesend mit einem administrierenden Zugang.
+
+### 3. Passwortdatei anlegen
+
+Das Passwort gehört nicht in die App-Optionen. Lege die Datei auf dem Home-Assistant-Host beziehungsweise über einen SSH-Zugang mit Zugriff auf `/share` an:
+
+```bash
+mkdir -p /share/ha-mariadb-backup/secrets
+chmod 0700 /share/ha-mariadb-backup/secrets
+touch /share/ha-mariadb-backup/secrets/data.password
+chmod 0600 /share/ha-mariadb-backup/secrets/data.password
+```
+
+Trage danach ausschließlich das Datenbankpasswort in `data.password` ein, ohne zusätzliche Erklärungen oder weitere Zeilen. Das Verzeichnis muss genau `0700` und die reguläre Datei genau `0600` haben. Symlinks und Hardlinks werden abgelehnt. Wenn du die Datei über Windows/Samba anlegst, kontrolliere und setze die Modi anschließend über SSH oder das Host-Terminal.
+
+### 4. App installieren und konfigurieren
+
+1. Öffne **Einstellungen → Apps → App-Store** und füge als eigene Repository-URL `https://github.com/susertux/ha-mariadb-backup` hinzu.
+2. Installiere **MariaDB Backup** und öffne **Konfiguration**.
+3. Passe mindestens diese Werte an deine Installation an:
+   - `db_host`: `core-mariadb` für die entsprechende MariaDB-App, sonst Hostname oder IP des Datenbankservers;
+   - `db_name` und `db_user`: Datenbank und das eben angelegte Konto;
+   - `db_password_file`: `/share/ha-mariadb-backup/secrets/data.password` oder dein abweichender Pfad;
+   - `target_dir`: ein Unterverzeichnis von `/share` oder `/media`;
+   - `schedule` und `timezone`: gewünschte tägliche Startzeit und Zeitzone.
+4. Speichere die Konfiguration und starte die App zunächst manuell.
+
+### 5. Ersten Lauf und Restore prüfen
+
+Für den ersten Test setzt du `retention_days` vorübergehend auf `0`, damit keine alten Sicherungen automatisch gelöscht werden. Im Normalbetrieb bleibt `run_on_start` auf `false`. Für einen einmaligen Soforttest kannst du `run_on_start` vorübergehend auf `true` setzen und die App manuell starten; alternativ stellst du `schedule` auf einen zeitnahen Termin. Setze `run_on_start` danach wieder auf `false`, wenn kein zusätzlicher Startlauf gewünscht ist.
+
+Kontrolliere nach dem Lauf das App-**Log** und `status.json` im Zielverzeichnis. Importiere den Dump ausschließlich in eine frische, isolierte MariaDB-Instanz und vergleiche Tabellendefinitionen, Views, Zeilenzahlen und Inhalte. Erst danach legst du den endgültigen Zeitplan und die Aufbewahrung fest.
 
 ## Sicherungsumfang
 
-Genau ein Datenbankkonto sichert Tabellendefinitionen, Views und Tabelleninhalte einschließlich der Home-Assistant-Historie. Ausgeschlossen sind nur SQL-Trigger, SQL-Prozeduren/-Funktionen und SQL-Event-Scheduler-Objekte.
+Genau ein Datenbankkonto sichert Tabellendefinitionen, Views und Tabelleninhalte einschließlich der Home-Assistant-Historie. Ausgeschlossen sind nur SQL-Trigger, SQL-Prozeduren/-Funktionen und SQL-Event-Scheduler-Objekte; die HA-Tabellen `states` und `events` sind davon nicht betroffen.
 
 Manifest und `status.json` verwenden:
 
@@ -42,19 +87,15 @@ Die Labels und Hilfetexte der Optionen sind in `translations/de.yaml` und `trans
 
 Die Supervisor-Option `run_once` existiert nicht mehr. Gespeicherte Alt-Optionen vor einem Update entfernen; die Konfiguration lehnt sie mit Migrationshinweis ab. `--once` ist nur ein CLI-Flag für lokale oder isolierte Docker-Tests.
 
-## Datenbankkonto und Secret
-
-Auf der vorgesehenen Datenbank sind genau `SELECT` und `SHOW VIEW` erforderlich. Nicht erlaubt sind `ALL PRIVILEGES`, `GRANT OPTION`, fremde Rechte, rollenbasierte Grants oder aktive Rollen. Die Repository-Vorlage liegt unter `examples/create-backup-user.sql.example`.
-
-Das Passwort liegt nicht in den App-Optionen, sondern in einer regulären Datei mit genau `0600`. Das Elternverzeichnis benötigt genau `0700`. Symlinks, Hardlinks und unsichere Parent-Wechsel werden abgelehnt. Ausgaben von `SHOW GRANTS` vor dem Teilen auf Authentication-Hashes und andere Secrets prüfen.
-
 ## Start und Betrieb
 
-Ein Supervisor-Start verwendet immer den Scheduler. `run_on_start: false` verhindert einen zusätzlichen Startlauf. Für den sicheren Anfangszustand sind `boot: manual`, deaktivierter Watchdog und Auto-Update sowie `retention_days: 0` vorgesehen.
+Ein Supervisor-Start verwendet immer den Scheduler. `run_on_start: false` verhindert einen zusätzlichen Startlauf; der eingestellte Zeitplan bleibt aktiv. Die App protokolliert Status und Fehler in `status.json` im Zielverzeichnis. Ein Lauf gilt erst nach erfolgreicher gzip-, SHA-256- und Endprüfung als erfolgreich.
 
-Die App protokolliert Status und Fehler in `status.json`. gzip, SHA-256, atomare Hard-Link-Veröffentlichung und Endprüfung müssen erfolgreich sein, bevor ein Lauf als Erfolg gilt. Retention läuft nur unter den dokumentierten Status- und Schutzbedingungen.
+## Technische Referenz
 
-## Lokale Alarmzustände
+Die folgenden Abschnitte beschreiben Alarmfelder, Sonderfälle und die externe Anbindung für Fehlersuche und fortgeschrittenen Betrieb. Für die Erstinstallation ist die Anleitung oben ausreichend.
+
+### Lokale Alarmzustände
 
 Die App schreibt Alarmübergänge in die vorhandene `status.json`; es gibt keine zusätzliche Option oder Sidecar-Datei. Die Datei ist durch `backup_exclude` vom App-Datenarchiv ausgenommen und wird mit demselben Lock wie ein Backup aktualisiert.
 
@@ -100,7 +141,7 @@ Ein Stand ohne Alerting akzeptiert den neuen Baseline-Zustand `idle` nicht und q
 
 Die App selbst versendet keine Benachrichtigungen und bietet derzeit keine HTTP-/Ingress-Status-API. Ein gestoppter Prozess kann seinen eigenen Ausfall nicht melden. Deshalb sind zusätzlich eine externe Überwachung auf `unavailable` beziehungsweise einen überfälligen geplanten Termin, ein unabhängiger Heartbeat/Prozessnachweis und ein betrieblicher Verantwortlicher erforderlich.
 
-Die Transition-Automation wurde **im Core-Devcontainer mit synthetischem Status getestet**; die ergänzte `availability`-Regel wurde separat mit fehlender Statusdatei geprüft. **Auf VM102 sind die HAOS-Statusleserechte und der externe Prozessalarm mit Heartbeat nachgewiesen; ein produktiver Dauerbetrieb ist dadurch nicht freigegeben.** Die Vorlage liest nur die genannten JSON-Felder. Die Automation triggert ausschließlich auf das Attribut `alert_event_id`, nicht auf jeden Sensorabruf oder auf Änderungen von `alerts`:
+Die Vorlage liest nur die genannten JSON-Felder. Die Automation triggert ausschließlich auf das Attribut `alert_event_id`, nicht auf jeden Sensorabruf oder auf Änderungen von `alerts`:
 
 ```yaml
 command_line:
@@ -151,21 +192,11 @@ automation:
 
 Die `availability`-Regel ist erforderlich: Ohne sie wird eine fehlende Datei bei `command_line` zu `unknown`, und das Wert-Template wird nicht ausgeführt.
 
-Ein separater synthetischer Core-Test prüfte außerdem einen terminbezogenen externen Monitor: Alter `updated_at` bei künftig geplantem `next_scheduled_for` blieb ohne Alarm; ein überfälliger Termin ohne passende Quittierung und eine fehlende Datei erzeugten jeweils genau eine Aktivierung und Recovery ohne Duplikate durch wiederholtes Polling. `updated_at` ist kein Heartbeat. Eine produktive externe Schwelle muss aus Schedule, Dump-Dauer und Retry abgeleitet werden; ein hängender oder gestoppter Prozess benötigt einen unabhängigen Heartbeat/Prozessnachweis.
-
-Auf VM102 wurden die Leserechte der `0640`-Statusdatei, die geladene Automation und ein unabhängiger Prozessmonitor mit echten Down-/Recovery-Notifications nachgewiesen. Ein künstlicher Backup-Fehler wurde nicht injiziert; für einen Produktivbetrieb sind Alarmschwelle, Verantwortlichkeit und ein dauerhafter Heartbeat noch festzulegen.
-
-## Betriebsentscheidungen 2026-12-28
-
-- **Netz/TLS:** Die App hat keine TLS-Optionen. Verwendet wird ausschließlich ein ausdrücklich vertrauenswürdiges internes Netz; ein unverschlüsselter produktiver oder unvertrauenswürdiger Netzbetrieb ist nicht freigegeben.
-- **Datenbankkonto:** Auf VM102 sind global nur `USAGE` sowie auf `homeassistant.*` nur `SELECT` und `SHOW VIEW` nachgewiesen, ohne aktive Rolle. Die Hostfreigabe `%` ist eine Testgrenze und vor einem Produktivbetrieb durch eine passende enge Hostfreigabe zu ersetzen.
-- **Schedule und Retention:** Der Standardtermin bleibt `04:00` in `Europe/Berlin`. Der Standard für `retention_days` ist `3`; `0` deaktiviert das Löschen. Vor einer produktiven Aktivierung sind Backup-Fenster, Ressourcenbedarf und vorhandene HA-Backup-Termine zu prüfen und ausdrücklich festzulegen.
-- **Externe Speicherung:** Export, externe verschlüsselte Ablage und Restore sind **Roadmap/Nice-to-have**. Die App speichert intern; die Verantwortung für einen manuellen Export und dessen Sicherheit liegt beim Nutzer.
-- **Alarmierung:** Die produktive Schwelle wird aus Schedule, Dump-Dauer und Retry abgeleitet. Ein gestoppter oder hängender Prozess benötigt einen unabhängigen Heartbeat; `updated_at` allein ist keiner.
+`updated_at` ist kein Heartbeat. Eine externe Alarmschwelle muss aus Zeitplan, Dump-Dauer und Wiederholversuchen abgeleitet werden; ein hängender oder gestoppter Prozess benötigt einen unabhängigen Heartbeat beziehungsweise Prozessnachweis.
 
 ## Lizenz
 
-Copyright 2026 susertux. Diese App steht unter [Apache License 2.0](../../LICENSE). Base-Image und installierte Pakete behalten ihre eigenen Lizenzen.
+Copyright 2026 susertux. Diese App steht unter [Apache License 2.0](https://github.com/susertux/ha-mariadb-backup/blob/main/LICENSE). Base-Image und installierte Pakete behalten ihre eigenen Lizenzen.
 
 ## Restore und Grenzen
 
