@@ -2,6 +2,13 @@
 
 Experimentelle Home-Assistant-Supervisor-App für zeitgesteuerte, komprimierte Backups einer MariaDB-Datenbank. Version `0.1.3-rc.1`, ausschließlich `amd64`/`x86_64`.
 
+<p align="center">
+  <a href="addons/ha-mariadb-backup/config.yaml"><img src="assets/badge-version.svg" alt="Version: 0.1.3-rc.1" height="80"></a>&nbsp;&nbsp;
+  <a href="addons/ha-mariadb-backup/config.yaml"><img src="assets/badge-platform.svg" alt="Plattform: amd64/x86_64" height="80"></a>&nbsp;&nbsp;
+  <a href="LICENSE"><img src="assets/badge-license.svg" alt="Lizenz: Apache-2.0" height="80"></a>&nbsp;&nbsp;
+  <a href="https://github.com/users/susertux/packages/container/package/ha-mariadb-backup"><img src="assets/badge-ghcr.svg" alt="Container-Image auf GHCR" height="80"></a>
+</p>
+
 > **Experimentell – Nutzung auf eigene Gefahr.** Lege vor dem produktiven Einsatz eigene Sicherungen an und teste einen Restore in einer isolierten MariaDB-Instanz. Für Datenverlust wird keine Haftung übernommen.
 
 ## Was wird gesichert?
